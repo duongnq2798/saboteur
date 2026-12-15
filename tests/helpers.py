@@ -112,3 +112,17 @@ def wait_dead(pid: int, seconds: float) -> bool:
             return True
         time.sleep(0.2)
     return not pid_alive(pid)
+
+
+def shipping_mutant(cs, new_line: str, line: str = "    return 0 if total >= 40 else 5"):
+    """A hand-made planted bug that replaces shipping's return line."""
+    from saboteur.models import Mutant, MutantSource, mutant_id
+
+    src = cs.file("src/shop/pricing.py").new_content
+    assert line in src
+    return Mutant(
+        id=mutant_id("src/shop/pricing.py", 8, line, new_line), path="src/shop/pricing.py",
+        function_key="src/shop/pricing.py::shipping", start_line=8, end_line=8,
+        original_snippet=line, mutated_snippet=new_line, mutated_source=src.replace(line, new_line),
+        bug_description=f"`{line.strip()}` became `{new_line.strip()}`.", source=MutantSource.OPERATOR,
+    )
