@@ -19,8 +19,8 @@ deadline (Dec 21, 07:59 UTC) is unchanged; the buffer day on Dec 20 shrinks by o
 
 ## Open questions from spec §12 (to resolve Day 1)
 
-1. Can a Nexus key make runtime calls from a CLI or hook, and what is the cap? — **open, needs a key**
-2. Does `auto` accept a JSON `response_format`, and how fast/reliable is it? — **open, needs the probe run (`scripts/probe_fireworks.py`, Task 1 Step 5)**
+1. Can a Nexus key make runtime calls from a CLI or hook, and what is the cap? — **answered yes (see below); cap not measured yet**
+2. Does `auto` accept a JSON `response_format`, and how fast/reliable is it? — **answered (see the Day 1 probe below: all four modes, 0.9–2.3 s, all parsed)**
 3. Do turns served by Claude show up in Nexus Analytics? — **open, user checks the Analytics panel**
 
 Runtime key status (Dec 15, corrected): `SABOTEUR_API_KEY` in the user environment
