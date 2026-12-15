@@ -41,14 +41,10 @@ def repo_root(path: Path) -> Path | None:
     return Path(top).resolve() if top else None
 
 
-# Untracked secret-like files must never become blobs in .git/objects.
-_SECRET_EXCLUDES = (
-    ":(exclude,glob).env*", ":(exclude,glob)**/.env*",
-    ":(exclude,glob)*secret*", ":(exclude,glob)**/*secret*",
-    ":(exclude,glob)*credential*", ":(exclude,glob)**/*credential*",
-    ":(exclude,glob)*.pem", ":(exclude,glob)**/*.pem",
-    ":(exclude,glob)*.key", ":(exclude,glob)**/*.key",
-)
+def _is_secret_like(rel: str) -> bool:
+    """Untracked secret-like files must never become blobs in .git/objects."""
+    name = rel.rsplit("/", 1)[-1].lower()
+    return name.startswith(".env") or "secret" in name or "credential" in name or name.endswith((".pem", ".key"))
 
 
 def snapshot_tree(repo: Path) -> str:
@@ -61,7 +57,19 @@ def snapshot_tree(repo: Path) -> str:
         shutil.copy2(real_index, idx)  # reuse git's stat cache; a copy, never the original
     env = {"GIT_INDEX_FILE": str(idx.resolve())}
     try:
-        git(repo, "add", "-A", "--", ".", ":(exclude).saboteur", *_SECRET_EXCLUDES, env=env)
+        git(repo, "add", "-u", "--", ".", ":(exclude).saboteur", env=env)  # tracked edits/deletions, all names
+        untracked = git(repo, "ls-files", "-o", "--exclude-standard", "-z", env=env).split("\0")
+        keep = [
+            f for f in untracked
+            if f and f.split("/", 1)[0] != ".saboteur" and not _is_secret_like(f)
+        ]
+        if keep:
+            spec = sab / f"paths-{os.getpid()}"
+            try:
+                spec.write_bytes(b"\0".join(f.encode("utf-8") for f in keep) + b"\0")
+                git(repo, "add", "--pathspec-from-file=" + str(spec.resolve()), "--pathspec-file-nul", env=env)
+            finally:
+                spec.unlink(missing_ok=True)
         return git(repo, "write-tree", env=env).strip()
     finally:
         idx.unlink(missing_ok=True)

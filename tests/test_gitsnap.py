@@ -95,3 +95,26 @@ def test_snapshot_excludes_secret_like_untracked_files(tmp_path):
     for bad in (".env", "cfg/.env.local", "credentials.json", "pkg/secret_config.py", "a.pem", "b.key",
                 "deep/er/c.pem", "deep/er/d.key", "deep/credentials.json"):
         assert bad not in names, bad
+
+
+def test_snapshot_sees_edits_to_tracked_secret_like_files(tmp_path):
+    repo = make_repo(tmp_path, {"secrets_manager.py": "a = 1\n", "credentials.py": "b = 1\n", "ok.py": "c = 1\n"})
+    base = snapshot_tree(repo)
+    write(repo, {"secrets_manager.py": "a = 2\n"})
+    edited = snapshot_tree(repo)
+    assert edited != base
+    assert ("M", "secrets_manager.py") in diff_trees(repo, base, edited)
+
+
+def test_snapshot_reflects_deleted_tracked_secret_like_file(tmp_path):
+    repo = make_repo(tmp_path, {"credentials.py": "b = 1\n", "ok.py": "c = 1\n"})
+    (repo / "credentials.py").unlink()
+    tree = snapshot_tree(repo)
+    assert "credentials.py" not in git(repo, "ls-tree", "-r", "--name-only", tree).split()
+
+
+def test_snapshot_includes_untracked_normal_files_in_subdirs(tmp_path):
+    repo = make_repo(tmp_path, {"a.py": "x = 1\n"})
+    write(repo, {"pkg/new.py": "y = 2\n", "top.py": "z = 3\n"})
+    names = git(repo, "ls-tree", "-r", "--name-only", snapshot_tree(repo)).split()
+    assert {"pkg/new.py", "top.py"} <= set(names)
