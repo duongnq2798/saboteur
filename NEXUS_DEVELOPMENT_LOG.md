@@ -70,3 +70,26 @@ endpoint, `model = "auto"`, Nexus key, `response_format = "json_schema"`):
 - A separate json_schema probe call: error None, 115 tokens in, 104 tokens out, 1731 ms.
 - These calls are runtime usage (planted-bug/proof generation), separate from the
   development usage made through the coding agent.
+
+## Day-2 pivot check (2026-12-15, engine plan Part 2 Task 14 Step 6)
+
+Scratch repo, `model = "auto"`, `Budget(10, 0.0)`, five lenses, one live run:
+
+```
+20 {'valid': 13, 'outside the change': 5, 'duplicate': 2}
+```
+
+13 of 20 LLM planted bugs were `valid` (65%) — well above the one-third pivot trigger.
+**No pivot:** LLM bugs stay enabled; operator bugs run alongside them.
+
+## response_format re-measure (2026-12-15, controller ruling 11)
+
+10 calls per mode on the same probe prompt (`auto`, Nexus key):
+
+```
+json_object    n=10 parsed=10/10 median_ms=1242 min=964  max=1562 models=['deepseek-v4p1-flash-1017-ultrafast', 'glm-5p3-flash']
+json_schema    n=10 parsed=10/10 median_ms=1111 min=912  max=1413 models=['deepseek-v4p1-flash-1017-ultrafast', 'glm-5p3-flash']
+```
+
+Both modes parse 10/10; json_schema was not slower (median 1111 ms vs 1242 ms) and
+enforces the schema. The default stays `response_format = "json_schema"`.
