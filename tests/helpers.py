@@ -126,3 +126,26 @@ def shipping_mutant(cs, new_line: str, line: str = "    return 0 if total >= 40 
         original_snippet=line, mutated_snippet=new_line, mutated_source=src.replace(line, new_line),
         bug_description=f"`{line.strip()}` became `{new_line.strip()}`.", source=MutantSource.OPERATOR,
     )
+
+
+import json as _json
+from types import SimpleNamespace as _NS
+
+BUG_REPLY = _json.dumps({"bugs": [{
+    "path": "src/shop/pricing.py", "function": "shipping",
+    "original": "return 0 if total >= 40 else 5", "mutated": "return 0 if total > 40 else 5",
+    "description": "An order of exactly 40 still pays shipping.", "violated_requirement": "Free shipping from 40",
+}]})
+PROOF_REPLY = _json.dumps({"test_code": (
+    "from shop.pricing import shipping\n\n\ndef test_saboteur_proof():\n    assert shipping(40) == 0\n"
+)})
+
+
+def routing_transport(calls: list, bug_reply: str = BUG_REPLY, proof_reply: str = PROOF_REPLY):
+    """A fake Fireworks endpoint: proof prompts get proof_reply, bug prompts get bug_reply."""
+    async def create(**kw):
+        calls.append(kw)
+        system = kw["messages"][0]["content"]
+        text = proof_reply if "exposes a specific bug" in system else bug_reply
+        return _NS(model="fake/served", choices=[_NS(message=_NS(content=text))], usage=None)
+    return create
