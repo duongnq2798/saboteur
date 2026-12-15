@@ -23,8 +23,29 @@ deadline (Dec 21, 07:59 UTC) is unchanged; the buffer day on Dec 20 shrinks by o
 2. Does `auto` accept a JSON `response_format`, and how fast/reliable is it? — **open, needs the probe run (`scripts/probe_fireworks.py`, Task 1 Step 5)**
 3. Do turns served by Claude show up in Nexus Analytics? — **open, user checks the Analytics panel**
 
-Runtime key status (Dec 15): no `SABOTEUR_API_KEY` / `FIREWORKS_API_KEY` in the
-environment yet. Per the Day-1 fallback, the user creates a Fireworks serverless key
-and sets `SABOTEUR_API_KEY` in the user environment if the Nexus key can't be used
-at runtime. Until then the probe and the live tests are deferred; they never block
-the offline engine work.
+Runtime key status (Dec 15): the user created a Fireworks serverless key and set
+`SABOTEUR_API_KEY` in the user environment (never in a file). Open question 1 is
+therefore resolved by the planned fallback: runtime calls use the Fireworks
+serverless key, not the Nexus key.
+
+## Day 1 probe (2026-12-15, `uv run python scripts/probe_fireworks.py`)
+
+`model = "auto"`, `base_url = https://api.fireworks.ai/inference/v1`, key from
+`SABOTEUR_API_KEY` (Fireworks serverless). Facts as printed:
+
+```
+none               ok   served_model=deepseek-v4p1-flash-1017-ultrafast ms=2336 parsed_json=yes tokens_in=74 tokens_out=304
+json_object        ok   served_model=deepseek-v4p1-flash-1017-ultrafast ms=879  parsed_json=yes tokens_in=95 tokens_out=219
+json_schema        ok   served_model=glm-5p3-flash ms=2133 parsed_json=yes tokens_in=57 tokens_out=53
+json_object_schema ok   served_model=glm-5p3-flash ms=1849 parsed_json=yes tokens_in=57 tokens_out=64
+```
+
+Ruling (recorded): default `[llm] response_format = "json_schema"` — schema-enforced
+JSON, both structured modes parsed; ~2 s latency per call is acceptable against
+`max_calls = 60`. `served_model` differs per mode (routing): deepseek-v4p1-flash for
+plain/json_object, glm-5p3-flash for the schema modes.
+
+Open question 2 (auto + response_format): **answered** — `auto` accepts all four
+modes; short structured calls came back 0.9–2.3 s and parsed as JSON in every mode.
+Open question 3 (Claude-served turns in Nexus Analytics): still open, user checks
+the Analytics panel.
