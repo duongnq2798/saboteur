@@ -5,6 +5,7 @@ from helpers import PRICING, changeset_after, make_shop_repo
 from saboteur.config import Config
 from saboteur.mutate.operators import generate_operator_mutants
 from saboteur.mutate.textedit import replace_span
+from saboteur.mutate.validate import validate_mutant
 
 SHIP_40 = PRICING.replace(">= 50", ">= 40")
 
@@ -53,6 +54,12 @@ def test_if_body_and_negation(tmp_path):
     snippets = {m.mutated_snippet.strip() for m in ms}
     assert "if (not total >= 100):" in snippets  # ast.unparse drops parentheses that `not` does not need
     assert any(m.mutated_snippet.strip().endswith("pass") for m in ms)
+    new_source = cs.file("src/shop/pricing.py").new_content
+    changed = cs.file("src/shop/pricing.py").changed_lines
+    seen: set[str] = set()
+    body = [m for m in ms if m.lens == "if_body"]
+    assert body
+    assert [validate_mutant(m, new_source, changed, seen) for m in body] == [None] * len(body)
 
 
 def test_cap_per_function(tmp_path):

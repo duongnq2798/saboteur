@@ -97,10 +97,11 @@ def _edits(tree: ast.AST) -> list[_Edit]:
 
 def _mutant(f: ChangedFile, fn: ChangedFunction, source: str, e: _Edit) -> Mutant:
     mutated = replace_span(source, e.lineno, e.col, e.end_lineno, e.end_col, e.text)
-    orig, mut = snippets(source, mutated, e.lineno, e.end_lineno)
+    start, end = e.anchor or (e.lineno, e.end_lineno)
+    orig, mut = snippets(source, mutated, start, end)
     return Mutant(
-        id=mutant_id(f.path, e.lineno, orig, mut), path=f.path, function_key=fn.key,
-        start_line=e.lineno, end_line=e.end_lineno, original_snippet=orig, mutated_snippet=mut,
+        id=mutant_id(f.path, start, orig, mut), path=f.path, function_key=fn.key,
+        start_line=start, end_line=end, original_snippet=orig, mutated_snippet=mut,
         mutated_source=mutated, bug_description=e.what, source=MutantSource.OPERATOR, lens=e.kind,
     )
 
