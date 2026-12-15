@@ -79,3 +79,19 @@ def test_same_size_edit_right_after_commit_is_detected(tmp_path):
         write(repo, {"pricing.py": "def shipping(total):\n    return 0 if total >= 40 else 5\n"})
         os.utime(target, ns=(idx_mtime_ns, idx_mtime_ns))
         assert snapshot_tree(repo) != base, f"iteration {i}: same-size edit was not detected"
+
+
+def test_snapshot_excludes_secret_like_untracked_files(tmp_path):
+    repo = make_repo(tmp_path, {"a.py": "x = 1\n"})
+    write(repo, {
+        "pkg/ok.py": "y = 2\n", "notes.txt": "n\n",
+        ".env": "K=1\n", "cfg/.env.local": "K=2\n", "credentials.json": "{}\n",
+        "pkg/secret_config.py": "s = 1\n", "a.pem": "p\n", "b.key": "k\n",
+        "deep/er/c.pem": "p\n", "deep/er/d.key": "k\n", "deep/credentials.json": "{}\n",
+    })
+    tree = snapshot_tree(repo)
+    names = git(repo, "ls-tree", "-r", "--name-only", tree).split()
+    assert {"a.py", "pkg/ok.py", "notes.txt"} <= set(names)
+    for bad in (".env", "cfg/.env.local", "credentials.json", "pkg/secret_config.py", "a.pem", "b.key",
+                "deep/er/c.pem", "deep/er/d.key", "deep/credentials.json"):
+        assert bad not in names, bad

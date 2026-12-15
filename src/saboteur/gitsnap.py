@@ -41,6 +41,16 @@ def repo_root(path: Path) -> Path | None:
     return Path(top).resolve() if top else None
 
 
+# Untracked secret-like files must never become blobs in .git/objects.
+_SECRET_EXCLUDES = (
+    ":(exclude,glob).env*", ":(exclude,glob)**/.env*",
+    ":(exclude,glob)*secret*", ":(exclude,glob)**/*secret*",
+    ":(exclude,glob)*credential*", ":(exclude,glob)**/*credential*",
+    ":(exclude,glob)*.pem", ":(exclude,glob)**/*.pem",
+    ":(exclude,glob)*.key", ":(exclude,glob)**/*.key",
+)
+
+
 def snapshot_tree(repo: Path) -> str:
     """Tree id of the working tree, untracked files included, built in a temporary index."""
     sab = repo / ".saboteur"
@@ -51,7 +61,7 @@ def snapshot_tree(repo: Path) -> str:
         shutil.copy2(real_index, idx)  # reuse git's stat cache; a copy, never the original
     env = {"GIT_INDEX_FILE": str(idx.resolve())}
     try:
-        git(repo, "add", "-A", "--", ".", ":(exclude).saboteur", env=env)
+        git(repo, "add", "-A", "--", ".", ":(exclude).saboteur", *_SECRET_EXCLUDES, env=env)
         return git(repo, "write-tree", env=env).strip()
     finally:
         idx.unlink(missing_ok=True)
