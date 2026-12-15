@@ -14,3 +14,12 @@ evidence/private/
 
 # Another challenge, not part of Saboteur
 multihopper/
+timber-kb/
+timber/
+wsl-setup/*.log
+
+# Local-only design references: never commit
+local-refs/
+
+# Local-only product notes: never commit
+docs/timber-mvp-0.1.md
