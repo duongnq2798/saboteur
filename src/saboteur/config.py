@@ -37,7 +37,7 @@ class LLMSection(_Section):
     cache: bool = True
     temperature: float = 0.7
     max_tokens: int = 4096
-    response_format: Literal["none", "json_object", "json_schema", "json_object_schema"] = "none"
+    response_format: Literal["none", "json_object", "json_schema", "json_object_schema"] = "json_schema"
     tests_context_chars: int = 12000
 
 
@@ -116,7 +116,7 @@ prove_reserve = 0.4
 concurrency = 8
 timeout_s = 30
 cache = true
-response_format = "none"     # set from the Day-1 probe
+response_format = "json_schema"     # set from the Day-1 probe
 
 [mutate]
 lenses = ["boundary", "error", "state", "requirement", "return"]
