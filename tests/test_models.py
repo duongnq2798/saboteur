@@ -39,3 +39,9 @@ def test_outcomes_ignores_rerun_records():
     r = RunReport(records=[rec("a", "call", "rerun"), rec("a", "call", "passed"), rec("b", "call", "rerun")])
     assert r.outcomes() == {"a": "passed"}
     assert r.status_of("b") == ("missing", None)
+
+
+def test_status_of_directory_level_collect_error():
+    r = RunReport(collect_errors=["tests"])
+    assert r.status_of("tests/test_x.py::t") == ("error", "CollectError")
+    assert r.status_of("tests_other/test_x.py::t") == ("missing", None)

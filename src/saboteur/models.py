@@ -151,7 +151,7 @@ class RunReport(BaseModel):
         status = self.outcomes().get(nodeid)
         if status is None:
             file = nodeid.split("::")[0]
-            if any(c and (c == file or nodeid.startswith(c + "::")) for c in self.collect_errors):
+            if any(c and (c == file or nodeid.startswith(c + "::") or file.startswith(c + "/")) for c in self.collect_errors):
                 return ("error", "CollectError")
             return ("missing", None)
         exc = next((r.exc_type for r in self.records if r.nodeid == nodeid and r.outcome == "failed"), None)
