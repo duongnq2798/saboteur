@@ -25,12 +25,15 @@ class ProofCandidate(BaseModel):
 
 
 FORBIDDEN_MODULES = {"socket", "subprocess", "requests", "urllib", "urllib3", "http", "httpx", "shutil", "ctypes",
-                     "importlib", "multiprocessing", "ftplib", "smtplib", "webbrowser"}
-FORBIDDEN_CALLS = {"eval", "exec", "__import__", "compile", "breakpoint", "input"}
+                     "importlib", "multiprocessing", "ftplib", "smtplib", "webbrowser", "builtins", "sys", "asyncio", "pty",
+                     "signal", "sqlite3"}
+FORBIDDEN_CALLS = {"eval", "exec", "__import__", "compile", "breakpoint", "input", "getattr", "setattr", "delattr",
+                   "globals", "vars"}
 OS_FORBIDDEN = {"system", "popen", "remove", "unlink", "rmdir", "removedirs", "rename", "replace", "kill", "killpg",
                 "fork", "execv", "execve", "execl", "execlp", "execvp", "spawnl", "spawnv", "startfile", "chmod",
-                "chown", "truncate"}
-PATH_WRITES = {"write_text", "write_bytes", "unlink", "rmdir", "touch", "mkdir", "chmod", "symlink_to", "hardlink_to"}
+                "chown", "truncate", "makedirs", "mkdir", "open", "write", "symlink", "link"}
+PATH_WRITES = {"write_text", "write_bytes", "unlink", "rmdir", "touch", "mkdir", "chmod", "symlink_to", "hardlink_to",
+               "rename"}
 
 PROOF_SYSTEM = (
     "You write one pytest test that exposes a specific bug. The test must PASS on the current code and FAIL "
@@ -49,6 +52,22 @@ def _mode_writes(call: ast.Call) -> bool:
     return True  # a computed mode is treated as a write
 
 
+def _uses_tmp_path(node: ast.AST) -> bool:
+    return any(isinstance(n, ast.Name) and n.id == "tmp_path" for n in ast.walk(node))
+
+
+def _attr_open_writes(call: ast.Call) -> bool:
+    for k in call.keywords:
+        if k.arg == "mode":
+            v = k.value
+            return not (isinstance(v, ast.Constant) and isinstance(v.value, str)) or any(c in v.value for c in "wax+")
+    for a in call.args[:2]:
+        if isinstance(a, ast.Constant) and isinstance(a.value, str) and a.value \
+                and set(a.value) <= set("rwxabtU+") and any(c in a.value for c in "wax+"):
+            return True
+    return False
+
+
 def safety_problem(code: str) -> str | None:
     try:
         tree = ast.parse(code)
@@ -57,17 +76,22 @@ def safety_problem(code: str) -> str | None:
     tests = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test")]
     if len(tests) != 1:
         return "must define exactly one test function"
+    parents = {c: p for p in ast.walk(tree) for c in ast.iter_child_nodes(p)}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for a in node.names:
                 if a.name.split(".")[0] in FORBIDDEN_MODULES:
                     return f"imports {a.name}"
+                if a.name == "os" and a.asname:
+                    return f"imports os as {a.asname}"
         elif isinstance(node, ast.ImportFrom):
             mod = node.module or ""
             if mod.split(".")[0] in FORBIDDEN_MODULES:
                 return f"imports {mod}"
             if mod == "os":
                 for a in node.names:
+                    if a.name == "*":
+                        return "imports os.*"
                     if a.name in OS_FORBIDDEN:
                         return f"imports os.{a.name}"
         elif isinstance(node, ast.Call):
@@ -75,16 +99,21 @@ def safety_problem(code: str) -> str | None:
             if isinstance(f, ast.Name) and f.id in FORBIDDEN_CALLS:
                 return f"calls {f.id}"
             if isinstance(f, ast.Name) and f.id == "open" and _mode_writes(node) \
-                    and not any("tmp_path" in ast.unparse(a) for a in node.args[:1]):
+                    and not any(_uses_tmp_path(a) for a in node.args[:1]):
                 return "writes a file outside tmp_path"
             if isinstance(f, ast.Attribute):
                 owner = ast.unparse(f.value)
                 if owner == "os" and f.attr in OS_FORBIDDEN:
                     return f"calls os.{f.attr}"
-                if f.attr in PATH_WRITES and "tmp_path" not in owner:
+                if f.attr in PATH_WRITES and not _uses_tmp_path(f.value):
                     return f"calls .{f.attr}() outside tmp_path"
+                if f.attr == "open" and owner != "os" and _attr_open_writes(node) and not _uses_tmp_path(f.value) \
+                        and not any(_uses_tmp_path(a) for a in node.args[:1]):
+                    return "writes a file outside tmp_path"
         elif isinstance(node, ast.Name) and node.id == "__builtins__":
             return "touches __builtins__"
+        elif isinstance(node, ast.Name) and node.id == "os" and not isinstance(parents.get(node), ast.Attribute):
+            return "uses os indirectly"
     return None
 
 

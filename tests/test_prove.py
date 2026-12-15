@@ -31,6 +31,21 @@ def test_safety_gate():
     assert safety_problem("def test_a(:\n").startswith("does not parse")
 
 
+def test_safety_gate_bypasses():
+    assert safety_problem("import os as o\n\n\ndef test_a():\n    o.remove('x')\n") == "imports os as o"
+    assert safety_problem("from os import *\n\n\ndef test_a():\n    remove('x')\n") == "imports os.*"
+    assert safety_problem("from pathlib import Path\n\n\ndef test_a():\n    Path('x').open('w')\n") == \
+        "writes a file outside tmp_path"
+    assert safety_problem("def test_a():\n    open('tmp_path_x', 'w')\n") == "writes a file outside tmp_path"
+    assert safety_problem("import os\n\n\ndef test_a():\n    getattr(os, 'remove')('x')\n") == "calls getattr"
+    assert safety_problem("import builtins\n\n\ndef test_a():\n    pass\n") == "imports builtins"
+    assert safety_problem("import asyncio\n\n\ndef test_a():\n    pass\n") == "imports asyncio"
+    assert safety_problem("import os\n\n\ndef test_a():\n    os.makedirs('x')\n") == "calls os.makedirs"
+    assert safety_problem("import os\n\n\ndef test_a():\n    x = os\n    x.remove('y')\n") == "uses os indirectly"
+    assert safety_problem("def test_a(tmp_path):\n    open(tmp_path / 'x', 'w')\n") is None
+    assert safety_problem("def test_a(tmp_path):\n    (tmp_path / 'x').open('w')\n") is None
+
+
 def setup(tmp_path):
     repo = make_shop_repo(tmp_path)
     cs = changeset_after(repo, {"src/shop/pricing.py": PRICING.replace(">= 50", ">= 40")})
