@@ -33,3 +33,9 @@ def test_mutant_id_is_stable_and_short():
 def test_changed_function_key():
     f = ChangedFunction(path="src/a.py", qualname="Cart.total", start=3, end=9, changed_lines=[4])
     assert f.key == "src/a.py::Cart.total"
+
+
+def test_outcomes_ignores_rerun_records():
+    r = RunReport(records=[rec("a", "call", "rerun"), rec("a", "call", "passed"), rec("b", "call", "rerun")])
+    assert r.outcomes() == {"a": "passed"}
+    assert r.status_of("b") == ("missing", None)

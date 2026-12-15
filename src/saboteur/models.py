@@ -132,6 +132,8 @@ class RunReport(BaseModel):
         """nodeid -> passed | skipped | error | failed; the worst phase wins."""
         out: dict[str, str] = {}
         for r in self.records:
+            if r.outcome == "rerun":  # pytest-rerunfailures intermediate attempt
+                continue
             if r.phase == "call":
                 v = r.outcome
             elif r.outcome == "failed":
@@ -141,7 +143,7 @@ class RunReport(BaseModel):
             else:
                 v = "passed"
             prev = out.get(r.nodeid)
-            if prev is None or _RANK[v] > _RANK[prev]:
+            if prev is None or _RANK.get(v, _RANK["error"]) > _RANK.get(prev, _RANK["error"]):
                 out[r.nodeid] = v
         return out
 
