@@ -23,6 +23,23 @@ def test_snapshot_works_without_commits(tmp_path):
     assert git(repo, "ls-tree", "--name-only", tree).split() == ["a.py"]
 
 
+def test_snapshot_empty_index_does_not_raise(tmp_path):
+    # Empty index: `git add -u` errors on newer git, so it must be skipped entirely.
+    repo = make_repo(tmp_path, {}, commit=False)
+    assert git(repo, "ls-files") == ""
+    tree = snapshot_tree(repo)
+    assert git(repo, "ls-tree", "--name-only", tree) == ""
+
+
+def test_snapshot_includes_staged_uncommitted_file(tmp_path):
+    repo = make_repo(tmp_path, {"a.py": "x = 1\n"}, commit=False)
+    git(repo, "add", "a.py")
+    write(repo, {"b.py": "y = 2\n"})
+    tree = snapshot_tree(repo)
+    assert sorted(git(repo, "ls-tree", "--name-only", tree).split()) == ["a.py", "b.py"]
+    assert git(repo, "ls-files").split() == ["a.py"]  # real index untouched
+
+
 def test_snapshot_excludes_saboteur_dir(tmp_path):
     repo = make_repo(tmp_path, {"a.py": "x = 1\n"})
     write(repo, {".saboteur/runs/r1/events.jsonl": "{}\n"})

@@ -57,7 +57,8 @@ def snapshot_tree(repo: Path) -> str:
         shutil.copy2(real_index, idx)  # reuse git's stat cache; a copy, never the original
     env = {"GIT_INDEX_FILE": str(idx.resolve())}
     try:
-        git(repo, "add", "-u", "--", ".", ":(exclude).saboteur", env=env)  # tracked edits/deletions, all names
+        if git(repo, "ls-files", "-z", env=env):  # `add -u` errors on an empty index (newer git)
+            git(repo, "add", "-u", "--", ".", ":(exclude).saboteur", env=env)  # tracked edits/deletions, all names
         untracked = git(repo, "ls-files", "-o", "--exclude-standard", "-z", env=env).split("\0")
         keep = [
             f for f in untracked

@@ -18,7 +18,7 @@ jobs:
       - run: uv run pytest -q
 
   plugin-compat:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
       matrix:
