@@ -16,7 +16,7 @@ class SaboteurSection(_Section):
     python: str = "auto"
     pytest_args: list[str] = []
     tests_dirs: list[str] = ["tests"]
-    exclude: list[str] = ["migrations/**"]
+    exclude: list[str] = ["migrations/**", "**/migrations/**"]
     time_budget_s: int = 300
     max_rounds: int = 2
     full_suite_under_s: int = 20  # P1; unused in P0
@@ -99,7 +99,7 @@ DEFAULT_TOML = """\
 python = "auto"              # auto | explicit path
 pytest_args = []             # re-add needed addopts (Saboteur clears addopts)
 tests_dirs = ["tests"]
-exclude = ["migrations/**"]
+exclude = ["migrations/**", "**/migrations/**"]
 time_budget_s = 300
 max_rounds = 2
 full_suite_under_s = 20

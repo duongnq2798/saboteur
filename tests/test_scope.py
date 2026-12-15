@@ -112,3 +112,9 @@ def test_deep_ast_returns_empty_instead_of_raising():
         assert changed_functions("m.py", src, [1]) == []
     finally:
         sys.setrecursionlimit(old)
+
+
+def test_nested_migrations_excluded_by_default():
+    cfg = Config()
+    assert is_excluded("shop/migrations/0002_x.py", cfg)
+    assert is_excluded("migrations/0001_init.py", cfg)
