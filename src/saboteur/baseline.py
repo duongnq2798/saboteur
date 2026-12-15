@@ -75,15 +75,19 @@ def _qualname_of(nodeid: str) -> str:
     return ".".join(parts)
 
 
-def _touches_changed(cov: dict[str, list[int]], owners: dict[str, tuple[ChangedFile, dict[int, set[int]]]]) -> bool:
+def _touches_changed(cov: dict[str, list[int]], owners: dict[str, tuple[ChangedFile, dict[int, set[int]]]],
+                     import_lines: dict[str, list[int]] | None = None) -> bool:
+    """Import-time lines (module constants, defs) run for every test that imports the module (spec 5.3.4),
+    so a changed import-time line counts for every related test, not only per-test coverage."""
     for p, (f, own) in owners.items():
-        hits = set(cov.get(p, ()))
+        hits = set(cov.get(p, ())) | set((import_lines or {}).get(p, ()))
         if any(_covered(ln, own, hits) for ln in f.changed_lines if ln in own):
             return True
     return False
 
 
-def _inert_candidates(cs: ChangeSet, passing: list[str], coverage: dict, owners: dict) -> list[str]:
+def _inert_candidates(cs: ChangeSet, passing: list[str], coverage: dict, owners: dict,
+                      import_lines: dict[str, list[int]] | None = None) -> list[str]:
     out = []
     for f in cs.test_files():
         if f.status == FileStatus.DELETED or f.path.endswith("conftest.py"):
@@ -94,7 +98,7 @@ def _inert_candidates(cs: ChangeSet, passing: list[str], coverage: dict, owners:
                 continue
             if f.status != FileStatus.ADDED and _qualname_of(n) not in changed_q:
                 continue
-            if _touches_changed(coverage.get(n, {}), owners):
+            if _touches_changed(coverage.get(n, {}), owners, import_lines):
                 out.append(n)
     return sorted(out)
 
@@ -178,7 +182,7 @@ async def run_baseline(repo: Path, cs: ChangeSet, cfg: Config, python: list[str]
     if b.newly_failing:
         return b  # short-circuit: the verdict is already decided
 
-    candidates = _inert_candidates(cs, b.passing, a.coverage, owners)
+    candidates = _inert_candidates(cs, b.passing, a.coverage, owners, a.import_lines)
     if candidates:
         at_base = await run_pytest(python, targets=candidates, overlay=base_overlay(repo, cs), **common)
         for n in candidates:

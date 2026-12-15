@@ -96,3 +96,14 @@ def test_outcome_that_changes_between_runs_is_flaky(tmp_path):
     })
     assert b.flaky == ["tests/test_flaky.py::test_seed"]
     assert b.newly_failing == [] and "tests/test_flaky.py::test_seed" not in b.passing
+
+
+def test_test_that_passes_without_a_module_constant_change_is_inert(tmp_path):
+    base = "FREE_FROM = 50\n\n\n" + PRICING.replace(">= 50", ">= FREE_FROM")
+    repo = make_shop_repo(tmp_path, {"src/shop/pricing.py": base})
+    cs = changeset_after(repo, {
+        "src/shop/pricing.py": base.replace("FREE_FROM = 50", "FREE_FROM = 40"),
+        "tests/test_more.py": "from shop import shipping\n\n\ndef test_free_at_80():\n    assert shipping(80) == 0\n",
+    })
+    b = asyncio.run(run_baseline(repo, cs, Config(), project_python(), tmp_path / "work"))
+    assert [(i.nodeid, i.status) for i in b.inert] == [("tests/test_more.py::test_free_at_80", InertStatus.INERT)]
