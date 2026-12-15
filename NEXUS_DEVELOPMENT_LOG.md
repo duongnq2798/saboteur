@@ -59,3 +59,14 @@ tokens on Dec 15, all served by open models (`glm-5p3`, `deepseek-v4p1-flash-101
 `glm-5p3-flash`). No Claude model appeared, so it is not yet known whether Claude-served
 turns are listed. Two probe calls were served by `deepseek-v4p1-flash-1017-ultrafast`,
 and the Nexus sidebar showed "Ultra-fast is on".
+
+## Runtime LLM calls (2026-12-15, Task 12 live test)
+
+The first real runtime calls from Saboteur's own LLM client (Fireworks OpenAI-compatible
+endpoint, `model = "auto"`, Nexus key, `response_format = "json_schema"`):
+
+- `uv run pytest tests/test_llm.py -m live -v` → **1 passed** in 3.69 s.
+- `served_model` observed: `deepseek-v4p1-flash-1017-ultrafast`.
+- A separate json_schema probe call: error None, 115 tokens in, 104 tokens out, 1731 ms.
+- These calls are runtime usage (planted-bug/proof generation), separate from the
+  development usage made through the coding agent.
