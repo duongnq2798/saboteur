@@ -56,24 +56,26 @@ def _def_spans(tree: ast.AST) -> list[tuple[int, int, str]]:
 def changed_functions(path: str, source: str, lines: list[int]) -> list[ChangedFunction]:
     try:
         tree = ast.parse(source)
-    except SyntaxError:
+        spans = _def_spans(tree)
+    except (SyntaxError, RecursionError):
         return []
-    spans = _def_spans(tree)
-    span_of = {q: (s, e) for s, e, q in spans}
     text = source.split("\n")
-    by_q: dict[str, list[int]] = {}
+    n_lines = max(len(text), 1)
+    by_span: dict[tuple[int, int, str], list[int]] = {}
     for ln in lines:
         stripped = text[ln - 1].strip() if 0 < ln <= len(text) else ""
         if not stripped or stripped.startswith("#"):
             continue  # blank and comment-only lines belong to no function
-        inside = [(e - s, q) for s, e, q in spans if s <= ln <= e]
-        q = min(inside)[1] if inside else "<module>"
-        by_q.setdefault(q, []).append(ln)
-    n_lines = max(len(source.split("\n")), 1)
-    out = []
-    for q, lns in by_q.items():
-        s, e = span_of.get(q, (1, n_lines))
-        out.append(ChangedFunction(path=path, qualname=q, start=s, end=e, changed_lines=sorted(lns)))
+        inside = [(e - s, s, e, q) for s, e, q in spans if s <= ln <= e]
+        if inside:
+            _, s, e, q = min(inside)
+        else:
+            s, e, q = 1, n_lines, "<module>"
+        by_span.setdefault((s, e, q), []).append(ln)  # key by span: same qualname, distinct defs stay apart
+    out = [
+        ChangedFunction(path=path, qualname=q, start=s, end=e, changed_lines=sorted(lns))
+        for (s, e, q), lns in by_span.items()
+    ]
     return sorted(out, key=lambda f: (f.start, f.qualname))
 
 

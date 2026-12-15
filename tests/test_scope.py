@@ -1,3 +1,5 @@
+import sys
+
 from helpers import PRICING, changeset_after, make_shop_repo, write
 
 from saboteur.config import Config
@@ -83,3 +85,30 @@ def test_hash_is_stable_and_tracks_python_content(tmp_path):
     assert compute_changeset(repo, base, cfg).hash == h1
     write(repo, {"src/shop/pricing.py": PRICING.replace(">= 50", ">= 30")})
     assert compute_changeset(repo, base, cfg).hash != h1
+
+
+def test_property_getter_and_setter_are_separate_functions():
+    src = (
+        "class C:\n"                      # 1
+        "    @property\n"                 # 2
+        "    def x(self):\n"              # 3
+        "        return self._x\n"        # 4
+        "    @x.setter\n"                 # 5
+        "    def x(self, v):\n"           # 6
+        "        self._x = v\n"           # 7
+    )
+    fns = changed_functions("m.py", src, [4, 7])
+    assert [(f.qualname, f.start, f.end, f.changed_lines) for f in fns] == [
+        ("C.x", 2, 4, [4]),
+        ("C.x", 5, 7, [7]),
+    ]
+
+
+def test_deep_ast_returns_empty_instead_of_raising():
+    src = "x = " + " + ".join("1" for _ in range(500)) + "\n"
+    old = sys.getrecursionlimit()
+    sys.setrecursionlimit(300)
+    try:
+        assert changed_functions("m.py", src, [1]) == []
+    finally:
+        sys.setrecursionlimit(old)
