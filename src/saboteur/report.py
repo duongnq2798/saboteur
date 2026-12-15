@@ -5,7 +5,7 @@ import html
 import json
 from pathlib import Path
 
-from saboteur.events import read_events
+from saboteur.events import read_events, redact
 from saboteur.models import Verdict
 from saboteur.verdict import ranges
 
@@ -66,6 +66,8 @@ def _body(v: Verdict) -> str:
 
 
 def write_report(run_dir: Path, verdict: Verdict, events_path: Path) -> Path:
+    # Redact the verdict before it is rendered or embedded, so the body and the data blob are both clean.
+    verdict = Verdict.model_validate(redact(verdict.model_dump(mode="json")))
     data = {"verdict": verdict.model_dump(mode="json"), "events": read_events(events_path)}
     blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     page = (TEMPLATE.replace("__TITLE__", _e(verdict.headline)).replace("__HONESTY__", _e(HONESTY))
