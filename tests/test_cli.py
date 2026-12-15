@@ -96,3 +96,97 @@ def test_check_json_without_llm(tmp_path):
     clean = make_shop_repo(tmp_path / "clean")
     r = runner.invoke(app, ["check", "--repo", str(clean)])
     assert r.exit_code == 0 and "No Python changes" in r.output
+
+
+# --- stop hook state machine (run_check stubbed) -------------------------------------------------
+from saboteur.models import Decision, Hole, Mutant, MutantSource, Proof, ProofStatus, Verdict  # noqa: E402
+from saboteur.session import load_session, save_session  # noqa: E402
+from saboteur.verdict import FEEDBACK_END  # noqa: E402
+
+SHIP_30 = PRICING.replace(">= 50", ">= 30")
+
+
+def _hole():
+    m = Mutant(id="m1", path="src/shop/pricing.py", function_key="shipping", start_line=3, end_line=3,
+               original_snippet="a", mutated_snippet="b", mutated_source="x", bug_description="bug",
+               source=MutantSource.OPERATOR)
+    return Hole(mutant=m, proof=Proof(mutant_id="m1", status=ProofStatus.PROVEN, test_code="def test_x(): pass"))
+
+
+def _stub(monkeypatch, decision, holes=()):
+    calls = []
+
+    async def fake(*a, **k):
+        calls.append(1)
+        return Verdict(decision=decision, headline="stub headline", holes=list(holes), report_path="r.md")
+
+    monkeypatch.setattr(hook, "run_check", fake)
+    return calls
+
+
+def test_block_then_reblock_nothing_changed_and_round_cap(tmp_path, monkeypatch):
+    repo = make_shop_repo(tmp_path)
+    write(repo, {"src/shop/pricing.py": SHIP_40})
+    calls = _stub(monkeypatch, Decision.BLOCK, [_hole()])
+    out = stop(repo, "Done.")
+    assert out["decision"] == "block"
+    assert FEEDBACK_END.format(path="r.md") in out["reason"]
+    st = load_session(repo, "s1")
+    assert st.rounds_this_request == 1 and len(st.open_holes) == 1
+
+    out = stop(repo, "Done.", active=True)  # same change, hole still open
+    assert out["decision"] == "block" and "nothing changed" in out["reason"]
+    assert load_session(repo, "s1").rounds_this_request == 2 and len(calls) == 1
+
+    # at the cap the nothing-changed branch stays silent
+    assert stop(repo, "Done.", active=True) is None
+    assert len(calls) == 1
+
+
+def test_overflow_becomes_system_message(tmp_path, monkeypatch):
+    repo = make_shop_repo(tmp_path)
+    write(repo, {"saboteur.toml": "[saboteur]\nmax_rounds = 1\n", "src/shop/pricing.py": SHIP_40})
+    _stub(monkeypatch, Decision.BLOCK, [_hole()])
+    assert stop(repo, "Done.")["decision"] == "block"  # round 1 of 1
+    write(repo, {"src/shop/pricing.py": SHIP_30})
+    out = stop(repo, "Done.", active=True)  # round 2 > max_rounds
+    assert "decision" not in out and "not blocking again" in out["systemMessage"]
+    assert load_session(repo, "s1").open_holes == []
+
+
+def test_new_request_resets_rounds_and_open_holes(tmp_path, monkeypatch):
+    repo = make_shop_repo(tmp_path)
+    st = load_session(repo, "s1")
+    st.rounds_this_request, st.open_holes = 2, [_hole()]
+    save_session(repo, st)
+    write(repo, {"src/shop/pricing.py": SHIP_40})
+    _stub(monkeypatch, Decision.PASS)
+    out = stop(repo, "Done.", active=False)
+    assert "systemMessage" in out
+    st = load_session(repo, "s1")
+    assert st.rounds_this_request == 0 and st.open_holes == []
+
+
+def test_skip_verdict_prints_nothing(tmp_path, monkeypatch):
+    repo = make_shop_repo(tmp_path)
+    write(repo, {"src/shop/pricing.py": SHIP_40})
+    calls = _stub(monkeypatch, Decision.SKIP)
+    assert stop(repo, "Done.") is None
+    assert len(calls) == 1
+
+
+def test_init_merge_keeps_foreign_hooks_and_replaces_stale_saboteur(tmp_path):
+    repo = make_shop_repo(tmp_path)
+    s = repo / ".claude" / "settings.local.json"
+    s.parent.mkdir()
+    s.write_text(json.dumps({"hooks": {"Stop": [
+        {"hooks": [{"type": "command", "command": "echo foreign"}]},
+        {"hooks": [{"type": "command", "command": '"/old/saboteur" hook stop'}]},
+    ]}}), encoding="utf-8")
+    assert runner.invoke(app, ["init", "--yes", "--repo", str(repo)]).exit_code == 0
+    hooks = json.loads(s.read_text(encoding="utf-8"))["hooks"]
+    cmds = [h["command"] for e in hooks["Stop"] for h in e["hooks"]]
+    assert "echo foreign" in cmds
+    assert "/old/saboteur" not in " ".join(cmds)
+    assert sum("hook stop" in c and "saboteur" in c for c in cmds) == 1
+    assert len(hooks["SessionStart"]) == 1
