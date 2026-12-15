@@ -57,6 +57,33 @@ Until Dec 14: **no code, no `git init`, no commits.** Planning documents are the
 - **UI:** follows the premium-product-ui skill. It must be readable by someone who doesn't code: the Story level, the safety-net metaphor and "Replay a slipped bug".
 - **Language:** the user writes in Vietnamese; reply in Vietnamese.
 
+## Judging and prizes (read from the official site on Dec 15)
+
+- **Indie track, Open + closed weights:** 1st $11,000, 2nd $4,000, 3rd $3,000. There is also a $10K pool of extra prizes open to projects that miss the podium.
+- **What judges look for:** "How well the project uses Nexus (required). Originality, ambition, and whether the build works end to end."
+  - No weights are published yet.
+  - "Token count, spend, and estimated savings earn no judging points."
+- **How we aim for 1st place:**
+  - *Use Nexus inside the product, not only to build it.* Saboteur calls `auto` at runtime with the Nexus key (probe on Dec 15: every call succeeded, and some were served by `…-ultrafast`). Say clearly that open models check the code that closed Claude wrote.
+  - *Ultra-fast is the reason the loop can run.* A Stop hook has to finish fast enough not to stall the agent. Measure real latency per planted bug and per check in the bench, and put the measured numbers in the video. Never estimate them.
+  - *Show the whole loop working.* The agent says "done", Saboteur blocks it with a proof, the agent strengthens its tests and passes. Record one live take.
+- **Submission must include:**
+  - an overview (user, problem, approach);
+  - a public GitHub repository;
+  - a demo video in four parts (the problem; the walkthrough, including how Nexus was used; a working demo with a real input; "My favorite feature about Fireworks Nexus is…");
+  - builders, track, coding agent and model option;
+  - a redacted Nexus dashboard screenshot showing models, usage and estimated savings, plus a short note on how the activity connects to the project;
+  - disclosure of AI assistance and prior work.
+- **Dates (Vietnam time):**
+  - Dec 16, 10:00: live build.
+  - Dec 17, 09:00: early demos. A good chance to get feedback.
+  - Dec 18: the submission form opens.
+  - Dec 19, 10:00: submission walkthrough.
+  - Dec 21, 01:00: submission office hours.
+  - Dec 21, 14:59: deadline.
+- **Runtime key (corrected Dec 15):** `SABOTEUR_API_KEY` is the **Nexus API key**, not a serverless key.
+- **Nexus for the coding agent:** scoped to this project only, through `.claude/settings.local.json` (gitignored). Never run `nexus claude` or turn on the Desktop toggle, because both apply to every project on the machine. Analytics confirmed usage on Dec 15.
+
 ## Progress log
 
 Update this table at the end of each day, together with the one in `IMPLEMENTATION_PLAN.md`.
