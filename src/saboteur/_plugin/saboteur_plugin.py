@@ -16,6 +16,7 @@ import json
 import linecache
 import os
 import sys
+import threading
 
 import pytest
 
@@ -121,7 +122,78 @@ if _OVERLAY:
             _PRELOADED.add(_norm(_f))
     sys.meta_path.insert(0, _OverlayFinder())
 
-# --- tracer (Task 7) ---
+_TRACE_FILES = {_norm(p) for p in os.environ.get("SABOTEUR_TRACE", "").split(os.pathsep) if p}
+_CURRENT = [None]  # nodeid of the running test; None during import and collection
+_STATE = {}
+
+
+def _hit(path, line):
+    nodeid = _CURRENT[0]
+    if nodeid is None:
+        _IMPORT_LINES.setdefault(path, set()).add(line)
+    else:
+        _COVERAGE.setdefault(nodeid, {}).setdefault(path, set()).add(line)
+
+
+def _start_tracing():
+    if not _TRACE_FILES:
+        return
+    mon = getattr(sys, "monitoring", None)
+    if mon is not None and os.environ.get("SABOTEUR_TRACE_MODE", "auto") == "auto":
+        for tool in (3, 4):  # never COVERAGE_ID (1) or the debugger/profiler ids
+            if mon.get_tool(tool) is None:
+                mon.use_tool_id(tool, "saboteur")
+                _STATE["tool"] = tool
+                break
+    if "tool" in _STATE:
+        mon = sys.monitoring
+        disable = mon.DISABLE
+
+        def on_line(code, line):
+            p = _norm(code.co_filename)
+            if p in _TRACE_FILES:
+                _hit(p, line)
+            return disable  # one event per line until restart_events() at the next test
+
+        mon.register_callback(_STATE["tool"], mon.events.LINE, on_line)
+        mon.set_events(_STATE["tool"], mon.events.LINE)
+        return
+
+    def tracer(frame, event, arg):
+        p = _norm(frame.f_code.co_filename)
+        if p not in _TRACE_FILES:
+            return None
+        if event == "line":
+            _hit(p, frame.f_lineno)
+        return tracer
+
+    sys.settrace(tracer)
+    threading.settrace(tracer)
+    _STATE["settrace"] = True
+
+
+def _stop_tracing():
+    tool = _STATE.pop("tool", None)
+    if tool is not None:
+        mon = sys.monitoring
+        mon.set_events(tool, 0)
+        mon.register_callback(tool, mon.events.LINE, None)
+        mon.free_tool_id(tool)
+    if _STATE.pop("settrace", False):
+        sys.settrace(None)
+        threading.settrace(None)
+
+
+_start_tracing()
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_protocol(item, nextitem):
+    _CURRENT[0] = item.nodeid
+    if "tool" in _STATE:
+        sys.monitoring.restart_events()
+    yield
+    _CURRENT[0] = None
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -151,6 +223,7 @@ def pytest_collectreport(report):
 
 
 def pytest_sessionfinish(session, exitstatus):
+    _stop_tracing()
     path = os.environ.get("SABOTEUR_REPORT")
     if not path:
         return
