@@ -23,15 +23,21 @@ deadline (Dec 21, 07:59 UTC) is unchanged; the buffer day on Dec 20 shrinks by o
 2. Does `auto` accept a JSON `response_format`, and how fast/reliable is it? — **open, needs the probe run (`scripts/probe_fireworks.py`, Task 1 Step 5)**
 3. Do turns served by Claude show up in Nexus Analytics? — **open, user checks the Analytics panel**
 
-Runtime key status (Dec 15): the user created a Fireworks serverless key and set
-`SABOTEUR_API_KEY` in the user environment (never in a file). Open question 1 is
-therefore resolved by the planned fallback: runtime calls use the Fireworks
-serverless key, not the Nexus key.
+Runtime key status (Dec 15, corrected): `SABOTEUR_API_KEY` in the user environment
+holds the **Nexus API key** (`saboteur-buildathon`, created on the Nexus web "API Keys"
+page under the registered account). It is **not** a Fireworks serverless key; no
+serverless key was created. The key never sits in a tracked file.
+
+Open question 1 (can a Nexus key make runtime calls from a CLI or hook?): **answered,
+yes.** The probe below ran from a plain Python script with the Nexus key and
+`model = "auto"`, and every call succeeded. On the Pro plan only `auto` is accepted
+(the Nexus docs say naming an open model directly returns HTTP 403). The cap is not
+measured yet.
 
 ## Day 1 probe (2026-12-15, `uv run python scripts/probe_fireworks.py`)
 
 `model = "auto"`, `base_url = https://api.fireworks.ai/inference/v1`, key from
-`SABOTEUR_API_KEY` (Fireworks serverless). Facts as printed:
+`SABOTEUR_API_KEY` (the Nexus API key). Facts as printed:
 
 ```
 none               ok   served_model=deepseek-v4p1-flash-1017-ultrafast ms=2336 parsed_json=yes tokens_in=74 tokens_out=304
@@ -47,5 +53,9 @@ plain/json_object, glm-5p3-flash for the schema modes.
 
 Open question 2 (auto + response_format): **answered** — `auto` accepts all four
 modes; short structured calls came back 0.9–2.3 s and parsed as JSON in every mode.
-Open question 3 (Claude-served turns in Nexus Analytics): still open, user checks
-the Analytics panel.
+Open question 3 (Claude-served turns in Nexus Analytics): still open. Checked
+2026-12-15 on the Nexus Analytics page (Usage, last 14 days, grouped by model): 2.47M
+tokens on Dec 15, all served by open models (`glm-5p3`, `deepseek-v4p1-flash-1017`,
+`glm-5p3-flash`). No Claude model appeared, so it is not yet known whether Claude-served
+turns are listed. Two probe calls were served by `deepseek-v4p1-flash-1017-ultrafast`,
+and the Nexus sidebar showed "Ultra-fast is on".
