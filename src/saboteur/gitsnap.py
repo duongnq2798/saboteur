@@ -48,7 +48,7 @@ def snapshot_tree(repo: Path) -> str:
     idx = sab / f"index-{os.getpid()}"
     real_index = Path(repo, git(repo, "rev-parse", "--git-path", "index").strip())
     if real_index.exists():
-        shutil.copyfile(real_index, idx)  # reuse git's stat cache; a copy, never the original
+        shutil.copy2(real_index, idx)  # reuse git's stat cache; a copy, never the original
     env = {"GIT_INDEX_FILE": str(idx.resolve())}
     try:
         git(repo, "add", "-A", "--", ".", ":(exclude).saboteur", env=env)

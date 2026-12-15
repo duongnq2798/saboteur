@@ -1,3 +1,5 @@
+import os
+
 from helpers import git, make_repo, write
 
 from saboteur.gitsnap import (
@@ -62,3 +64,18 @@ def test_resolve_tree_empty_tree_and_root(tmp_path):
     (repo / "pkg").mkdir()
     assert repo_root(repo / "pkg") == repo.resolve()
     assert repo_root(tmp_path) is None
+
+
+def test_same_size_edit_right_after_commit_is_detected(tmp_path):
+    # Regression for racy-git: a same-size edit whose mtime equals the index file's mtime
+    # must still be re-hashed. Pinning the mtime makes the race deterministic (no sleeps).
+    for i in range(20):
+        d = tmp_path / f"r{i}"
+        d.mkdir()
+        repo = make_repo(d, {"pricing.py": "def shipping(total):\n    return 0 if total >= 50 else 5\n"})
+        base = snapshot_tree(repo)
+        idx_mtime_ns = (repo / ".git" / "index").stat().st_mtime_ns
+        target = repo / "pricing.py"
+        write(repo, {"pricing.py": "def shipping(total):\n    return 0 if total >= 40 else 5\n"})
+        os.utime(target, ns=(idx_mtime_ns, idx_mtime_ns))
+        assert snapshot_tree(repo) != base, f"iteration {i}: same-size edit was not detected"
