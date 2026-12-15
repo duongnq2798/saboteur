@@ -20,6 +20,16 @@ class GateDecision:
     reason: str
 
 
+_QUESTION_TAIL = re.compile(r"[?？][\s)\]}*_\"'`>”’»]*$")
+
+
+def _matches(msg: str, pattern: str) -> bool:
+    try:
+        return re.search(pattern, msg, re.IGNORECASE) is not None
+    except re.error:
+        return False
+
+
 def claim_gate(message: str | None, payload: dict, patterns: str | list[str]) -> GateDecision:
     msg = (message or "").strip()
     if not msg:
@@ -27,10 +37,15 @@ def claim_gate(message: str | None, payload: dict, patterns: str | list[str]) ->
     if payload.get("background_tasks"):
         return GateDecision(False, "background tasks still running")
     last_line = [ln for ln in msg.splitlines() if ln.strip()][-1].rstrip()
-    if last_line.endswith(("?", "？")):
+    if _QUESTION_TAIL.search(last_line):
         return GateDecision(False, "the agent asked a question")
-    pats = DEFAULT_CLAIMS if patterns == "default" else list(patterns)
-    if not any(re.search(p, msg, re.IGNORECASE) for p in pats):
+    if patterns == "default":
+        pats = DEFAULT_CLAIMS
+    elif isinstance(patterns, str):
+        pats = [patterns]
+    else:
+        pats = list(patterns)
+    if not any(_matches(msg, p) for p in pats):
         return GateDecision(False, "no completion claim")
     return GateDecision(True, "completion claim")
 

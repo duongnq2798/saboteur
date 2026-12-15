@@ -26,6 +26,29 @@ def test_custom_patterns():
     assert not claim_gate("Done.", {}, [r"\bshipped\b"]).run
 
 
+def test_single_string_pattern_is_one_pattern_not_characters():
+    assert claim_gate("Shipped it.", {}, r"\bshipped\b").run
+    assert not claim_gate("Done.", {}, r"\bshipped\b").run
+
+
+def test_invalid_regex_fails_soft():
+    assert claim_gate("Done.", {}, ["("]).reason == "no completion claim"
+    assert claim_gate("Done.", {}, ["(", r"\bdone\b"]).run
+
+
+def test_question_with_closing_punctuation_is_still_a_question():  # Review Focus 3
+    assert claim_gate("Done. Should I update the README?)", {}, "default").reason == "the agent asked a question"
+    assert claim_gate("**Done?**", {}, "default").reason == "the agent asked a question"
+    assert claim_gate('Done. Want me to add tests?"', {}, "default").reason == "the agent asked a question"
+
+
+def test_transcript_with_invalid_utf8_fails_soft(tmp_path):
+    t = tmp_path / "bad.jsonl"
+    t.write_bytes(b'{"type":"user"}\n\xff\xfe\n')
+    intent = read_intent(t, None)
+    assert (intent.requirements_text, intent.claims) == ("", "")
+
+
 def test_change_gate():
     py = ChangedFile(path="a.py", kind=FileKind.SOURCE, status=FileStatus.MODIFIED, changed_lines=[1])
     assert change_gate(ChangeSet(), SessionState(session_id="s")).reason == "no Python changes"

@@ -33,7 +33,7 @@ def _entries(path: Path | None) -> Iterator[dict]:
     if path is None:
         return
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8", errors="replace") as fh:
             for line in fh:
                 try:
                     e = json.loads(line)
@@ -41,7 +41,7 @@ def _entries(path: Path | None) -> Iterator[dict]:
                     continue
                 if isinstance(e, dict):
                     yield e
-    except OSError:
+    except (OSError, ValueError):
         return
 
 
