@@ -44,3 +44,43 @@ def project_python() -> list[str]:
     """The interpreter that runs the *project's* tests (the plugin must work on 3.9+)."""
     p = os.environ.get("SABOTEUR_TEST_PROJECT_PYTHON")
     return [p] if p else [sys.executable]
+
+
+PRICING = (
+    "def discount(total):\n"
+    "    if total > 100:\n"
+    "        return round(total * 0.9, 2)\n"
+    "    return total\n"
+    "\n"
+    "\n"
+    "def shipping(total):\n"
+    "    return 0 if total >= 50 else 5\n"
+)
+
+SHOP_FILES = {
+    "pyproject.toml": '[project]\nname = "shop"\nversion = "0"\n\n[tool.pytest.ini_options]\npythonpath = ["src"]\n',
+    "src/shop/__init__.py": 'from shop.pricing import discount, shipping\n\n__all__ = ["discount", "shipping"]\n',
+    "src/shop/pricing.py": PRICING,
+    "tests/test_pricing.py": (
+        "from shop import discount, shipping\n\n\n"
+        "def test_discount_big_order():\n    assert discount(200) == 180.0\n\n\n"
+        "def test_discount_small_order():\n    assert discount(50) == 50\n\n\n"
+        "def test_shipping_free_over_50():\n    assert shipping(80) == 0\n"
+    ),
+}
+
+
+def make_shop_repo(tmp_path: Path, extra: dict[str, str] | None = None) -> Path:
+    return make_repo(tmp_path, {**SHOP_FILES, **(extra or {})})
+
+
+def changeset_after(repo: Path, files: dict[str, str], cfg=None):
+    """Snapshot, apply `files` as the agent's edit, and return the ChangeSet."""
+    from saboteur.config import Config
+    from saboteur.gitsnap import snapshot_tree
+    from saboteur.scope import compute_changeset
+
+    cfg = cfg or Config()
+    base = snapshot_tree(repo)
+    write(repo, files)
+    return compute_changeset(repo, base, cfg)
