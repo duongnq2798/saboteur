@@ -1,0 +1,8 @@
+# Secrets: never commit
+.env
+.env.*
+.claude/settings.local.json
+evidence/private/
+
+# Another challenge, not part of Saboteur
+multihopper/
