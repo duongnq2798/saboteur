@@ -108,3 +108,13 @@ def test_live_fireworks_round_trip(tmp_path):
         {"role": "user", "content": "Name two bugs a shipping-cost function could have."},
     ], Bugs))
     assert res.error is None and res.parsed is not None and res.served_model
+
+
+def test_empty_choices_become_an_error_result(tmp_path):
+    async def create(**kw):
+        return SimpleNamespace(model="m", choices=[], usage=None)
+
+    calls = []
+    c = LLMClient(LLMSection(cache=False), None, Budget(60, 0.4), on_call=calls.append, transport=create)
+    res = asyncio.run(c.complete_json("t", "generate", MSG, Bugs))
+    assert res.error and res.parsed is None and calls == [res]

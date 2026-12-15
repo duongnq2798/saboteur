@@ -154,17 +154,17 @@ class LLMClient:
             try:
                 async with self._sem:
                     resp = await self._create(**self._kwargs(msgs, schema))
-            except Exception as e:  # noqa: BLE001 - network errors become a result, never a crash
+                text = resp.choices[0].message.content or ""
+                usage = getattr(resp, "usage", None)
+                res = LLMResult(call_id, purpose, served_model=getattr(resp, "model", None),
+                                latency_ms=int((time.perf_counter() - t0) * 1000),
+                                tokens_in=getattr(usage, "prompt_tokens", None),
+                                tokens_out=getattr(usage, "completion_tokens", None))
+            except Exception as e:  # noqa: BLE001 - network or malformed-response errors become a result, never a crash
                 res = LLMResult(call_id, purpose, latency_ms=int((time.perf_counter() - t0) * 1000),
                                 error=f"{type(e).__name__}: {str(e)[:200]}")
                 self._emit(res)
                 return res
-            text = resp.choices[0].message.content or ""
-            usage = getattr(resp, "usage", None)
-            res = LLMResult(call_id, purpose, served_model=getattr(resp, "model", None),
-                            latency_ms=int((time.perf_counter() - t0) * 1000),
-                            tokens_in=getattr(usage, "prompt_tokens", None),
-                            tokens_out=getattr(usage, "completion_tokens", None))
             try:
                 res.parsed = parse_json(text, schema)
             except (ValueError, ValidationError) as e:
