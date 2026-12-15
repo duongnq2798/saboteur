@@ -19,3 +19,19 @@ def test_venv_comes_first(tmp_path):
 def test_current_interpreter_is_accepted_and_resolved(tmp_path):
     got = find_project_python(tmp_path, sys.executable)
     assert got is not None and len(got) == 1 and Path(got[0]).exists()
+
+
+def test_uv_candidate_never_syncs(tmp_path, monkeypatch):
+    (tmp_path / "uv.lock").write_text("", encoding="utf-8")
+    monkeypatch.setattr("saboteur.pyenv.shutil.which", lambda n: "/x/uv" if n == "uv" else None)
+    assert ["uv", "run", "--no-sync", "--frozen", "python"] in candidate_pythons(tmp_path, "auto")
+
+
+def test_find_project_python_respects_deadline(tmp_path):
+    import time
+
+    fake = tmp_path / "not-python.exe"
+    fake.write_text("", encoding="utf-8")
+    t = time.monotonic()
+    assert find_project_python(tmp_path, str(fake), deadline_s=0.01) is None
+    assert time.monotonic() - t < 5
