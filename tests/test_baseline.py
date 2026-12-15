@@ -107,3 +107,45 @@ def test_test_that_passes_without_a_module_constant_change_is_inert(tmp_path):
     })
     b = asyncio.run(run_baseline(repo, cs, Config(), project_python(), tmp_path / "work"))
     assert [(i.nodeid, i.status) for i in b.inert] == [("tests/test_more.py::test_free_at_80", InertStatus.INERT)]
+
+
+def test_timed_out_second_run_skips_instead_of_inventing_flaky_tests(tmp_path, monkeypatch):
+    from saboteur import baseline as bl
+    from saboteur.models import RunReport, TestRecord
+
+    repo = make_shop_repo(tmp_path)
+    cs = changeset_after(repo, {"src/shop/pricing.py": SHIP_40})
+    calls = []
+
+    async def fake(python, **kw):
+        calls.append(kw)
+        if len(calls) == 1:
+            return RunReport(records=[TestRecord(nodeid="tests/test_pricing.py::test_a", phase="call",
+                                                 outcome="passed")], wall_s=2.0)
+        return RunReport(timed_out=True)
+
+    monkeypatch.setattr(bl, "run_pytest", fake)
+    b = asyncio.run(run_baseline(repo, cs, Config(), project_python(), tmp_path / "work"))
+    assert b.skipped_reason and "second baseline run" in b.skipped_reason
+    assert b.flaky == []
+    assert calls[1]["timeout_s"] == 10.0  # max(10, 3 * 2.0), not the full budget
+
+
+def test_deadline_caps_the_runs(tmp_path, monkeypatch):
+    import time
+
+    from saboteur import baseline as bl
+    from saboteur.models import RunReport
+
+    repo = make_shop_repo(tmp_path)
+    cs = changeset_after(repo, {"src/shop/pricing.py": SHIP_40})
+    seen = []
+
+    async def fake(python, **kw):
+        seen.append(kw["timeout_s"])
+        return RunReport(timed_out=True)
+
+    monkeypatch.setattr(bl, "run_pytest", fake)
+    b = asyncio.run(run_baseline(repo, cs, Config(), project_python(), tmp_path / "work",
+                                 deadline=time.monotonic() + 5))
+    assert b.skipped_reason and seen[0] <= 5

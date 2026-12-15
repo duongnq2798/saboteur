@@ -65,3 +65,18 @@ def test_garbage_replies_degrade(tmp_path):
     llm = LLMClient(LLMSection(cache=False), None, Budget(60, 0.4), transport=fixed_transport("no json"))
     ms, degraded = asyncio.run(generate_llm_mutants(cs, TaskIntent(), "tests", llm, Config()))
     assert ms == [] and degraded
+
+
+def test_deadline_in_the_past_returns_quickly_and_degraded(tmp_path):
+    import time
+
+    cs = cs_for(tmp_path)
+
+    async def slow(**kw):
+        await asyncio.sleep(30)
+
+    llm = LLMClient(LLMSection(cache=False), None, Budget(60, 0.4), transport=slow)
+    t0 = time.monotonic()
+    ms, degraded = asyncio.run(generate_llm_mutants(cs, TaskIntent(), "tests", llm, Config(),
+                                                    deadline=time.monotonic() - 1))
+    assert ms == [] and degraded and time.monotonic() - t0 < 5

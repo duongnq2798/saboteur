@@ -100,7 +100,7 @@ class LLMClient:
             from openai import AsyncOpenAI
 
             self._create = AsyncOpenAI(
-                api_key=key, base_url=cfg.base_url, timeout=cfg.timeout_s, max_retries=3
+                api_key=key, base_url=cfg.base_url, timeout=cfg.timeout_s, max_retries=1
             ).chat.completions.create
         else:
             self._create = None

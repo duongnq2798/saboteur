@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import textwrap
+import time
 
 from pydantic import BaseModel
 
@@ -105,7 +106,8 @@ def apply_bug(bug: LLMBug, cs: ChangeSet) -> tuple[ChangedFunction, str, int, in
 
 
 async def generate_llm_mutants(
-    cs: ChangeSet, intent: TaskIntent, tests_text: str, llm: LLMClient, cfg: Config
+    cs: ChangeSet, intent: TaskIntent, tests_text: str, llm: LLMClient, cfg: Config,
+    deadline: float | None = None,
 ) -> tuple[list[Mutant], bool]:
     if not llm.available or not any(fn.qualname != "<module>" for fn in cs.functions):
         return [], not llm.available
@@ -117,7 +119,14 @@ async def generate_llm_mutants(
         except BudgetExceeded:
             return lens, None
 
-    results = await asyncio.gather(*(one(lens) for lens in cfg.mutate.lenses))
+    work = asyncio.gather(*(one(lens) for lens in cfg.mutate.lenses))
+    if deadline is None:
+        results = await work
+    else:
+        try:
+            results = await asyncio.wait_for(work, max(0.1, deadline - time.monotonic()))
+        except asyncio.TimeoutError:
+            return [], True
     out: list[Mutant] = []
     usable = 0
     for lens, res in results:

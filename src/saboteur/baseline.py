@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import time
 from pathlib import Path
 
 from saboteur.config import Config
@@ -115,7 +116,8 @@ def _last_line(text: str) -> str:
     return lines[-1][:200] if lines else "no output"
 
 
-async def run_baseline(repo: Path, cs: ChangeSet, cfg: Config, python: list[str], workdir: Path) -> Baseline:
+async def run_baseline(repo: Path, cs: ChangeSet, cfg: Config, python: list[str], workdir: Path,
+                       deadline: float | None = None) -> Baseline:
     tests = related_test_files(repo, cs, cfg)
     b = Baseline(python=python, import_roots=[str(r) for r in import_roots(repo)], related_test_files=tests)
     sources = cs.source_files()
@@ -125,14 +127,24 @@ async def run_baseline(repo: Path, cs: ChangeSet, cfg: Config, python: list[str]
         b.killers = {fn.key: [] for fn in cs.functions}
         return b
 
-    common = dict(cwd=repo, rootdir=repo, workdir=workdir, extra_args=cfg.saboteur.pytest_args,
-                  timeout_s=float(cfg.saboteur.time_budget_s))
-    a = await run_pytest(python, targets=tests, trace=[str(repo / f.path) for f in sources], hashseed="0", **common)
+    budget = float(cfg.saboteur.time_budget_s)
+
+    def timeout_for(cap: float = budget) -> float:
+        left = float("inf") if deadline is None else deadline - time.monotonic()
+        return max(1.0, min(cap, left))
+
+    common = dict(cwd=repo, rootdir=repo, workdir=workdir, extra_args=cfg.saboteur.pytest_args)
+    a = await run_pytest(python, targets=tests, trace=[str(repo / f.path) for f in sources], hashseed="0",
+                         timeout_s=timeout_for(), **common)
     if a.timed_out or a.report_missing:
         b.skipped_reason = ("the related tests did not finish in time" if a.timed_out
                             else "pytest could not start: " + _last_line(a.output_tail))
         return b
-    rb = await run_pytest(python, targets=tests, hashseed="1", **common)
+    rb = await run_pytest(python, targets=tests, hashseed="1",
+                          timeout_s=timeout_for(max(10.0, 3 * a.wall_s)), **common)
+    if rb.timed_out or rb.report_missing:  # a partial run B would make every missing test look flaky
+        b.skipped_reason = "the second baseline run did not finish"
+        return b
     b.test_wall_s = round(rb.wall_s, 3)
 
     oa, ob = a.outcomes(), rb.outcomes()
@@ -156,7 +168,11 @@ async def run_baseline(repo: Path, cs: ChangeSet, cfg: Config, python: list[str]
     check = [n for n in failing if not touched(n)]
     pre: list[str] = []
     if check:
-        at_base = await run_pytest(python, targets=check, overlay=base_overlay(repo, cs), **common)
+        at_base = await run_pytest(python, targets=check, overlay=base_overlay(repo, cs),
+                                   timeout_s=timeout_for(), **common)
+        if at_base.timed_out or at_base.report_missing:
+            b.skipped_reason = "the check for failures that already existed did not finish"
+            return b
         for n in check:
             (newly if _passed(at_base, n) else pre).append(n)
     b.newly_failing = sorted(newly)
@@ -184,7 +200,11 @@ async def run_baseline(repo: Path, cs: ChangeSet, cfg: Config, python: list[str]
 
     candidates = _inert_candidates(cs, b.passing, a.coverage, owners, a.import_lines)
     if candidates:
-        at_base = await run_pytest(python, targets=candidates, overlay=base_overlay(repo, cs), **common)
+        at_base = await run_pytest(python, targets=candidates, overlay=base_overlay(repo, cs),
+                                   timeout_s=timeout_for(), **common)
+        if at_base.timed_out or at_base.report_missing:
+            b.skipped_reason = "the check for tests that pass without the change did not finish"
+            return b
         for n in candidates:
             status, exc = at_base.status_of(n)
             if status == "passed":
